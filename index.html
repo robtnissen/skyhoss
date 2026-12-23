@@ -262,6 +262,7 @@ map.on('error', e => {
     warnBox('Satellite imagery is being blocked. Open this file in Chrome with internet on.');
 });
 
+if (FLAT_MAP) { $('terrain3d').checked = false; $('terrain3d').parentNode.style.display = 'none'; }
 function applyLayers() {
   const im = $('imagery').value;
   map.setLayoutProperty('clarity', 'visibility', im === 'clarity' ? 'visible' : 'none');
@@ -275,21 +276,65 @@ function applyLayers() {
 ['imagery', 'labels', 'terrain3d'].forEach(id => $(id).addEventListener('change', () => { applyLayers(); save(); }));
 
 const empty = { type: 'FeatureCollection', features: [] };
+// On old browsers MapLibre shows the imagery but not drawn shapes, so those are drawn
+// here on a plain canvas laid over the map.
+const shapes = {};
+let overlay = null;
+function setShape(id, data) {
+  if (!FLAT_MAP) { map.getSource(id).setData(data); return; }
+  shapes[id] = data;
+  drawOverlay();
+}
+function startOverlay() {
+  overlay = document.createElement('canvas');
+  overlay.style.cssText = 'position:absolute;left:0;top:0;pointer-events:none';
+  map.getCanvasContainer().insertBefore(overlay, map.getCanvas().nextSibling);
+  map.on('move', drawOverlay);
+  map.on('resize', drawOverlay);
+}
+function drawOverlay() {
+  if (!overlay) return;
+  const box = map.getContainer(), w = box.clientWidth, h = box.clientHeight, r = window.devicePixelRatio || 1;
+  if (overlay.width !== Math.round(w * r) || overlay.height !== Math.round(h * r)) {
+    overlay.width = Math.round(w * r); overlay.height = Math.round(h * r);
+    overlay.style.width = w + 'px'; overlay.style.height = h + 'px';
+  }
+  const g = overlay.getContext('2d');
+  g.setTransform(r, 0, 0, r, 0, 0);
+  g.clearRect(0, 0, w, h);
+  g.lineJoin = 'round';
+  const line = (pts, color, width, dash, alpha, fill) => {
+    g.beginPath();
+    pts.forEach((c, i) => { const p = map.project(c); if (i) g.lineTo(p.x, p.y); else g.moveTo(p.x, p.y); });
+    if (fill) { g.globalAlpha = 0.16; g.fillStyle = fill; g.fill(); }
+    g.globalAlpha = alpha; g.strokeStyle = color; g.lineWidth = width; g.setLineDash(dash); g.stroke();
+    g.globalAlpha = 1;
+  };
+  const geo = id => shapes[id] && shapes[id].geometry;
+  if (geo('flown')) line(geo('flown').coordinates[0], '#d6127e', 3, [], 1, '#d6127e');
+  if (geo('drawn')) line(geo('drawn').coordinates[0], '#ffffff', 2, [4, 4], 1);
+  ((shapes.lines && shapes.lines.features) || []).forEach(f => line(f.geometry.coordinates,
+    f.properties.pass === 2 ? '#00e5ff' : '#ffd400', f.properties.transit ? 1.5 : 2.5, [], f.properties.transit ? 0.7 : 1));
+  if (geo('trace')) line(geo('trace').coordinates, '#ffd400', 3, [6, 3], 1);
+}
 // style.load, not load: drawing must not wait for every picture on a slow connection
 map.once('style.load', () => {
   window.MAP_READY = true;
-  map.addSource('trace', { type: 'geojson', data: empty });
-  map.addSource('drawn', { type: 'geojson', data: empty });
-  map.addSource('flown', { type: 'geojson', data: empty });
-  map.addSource('lines', { type: 'geojson', data: empty });
-  map.addLayer({ id: 'flown-fill', type: 'fill', source: 'flown', paint: { 'fill-color': '#d6127e', 'fill-opacity': 0.16 } });
-  map.addLayer({ id: 'flown-line', type: 'line', source: 'flown', paint: { 'line-color': '#d6127e', 'line-width': 3 } });
-  map.addLayer({ id: 'drawn-line', type: 'line', source: 'drawn', paint: { 'line-color': '#ffffff', 'line-width': 2, 'line-dasharray': [2, 2] } });
-  map.addLayer({ id: 'lines', type: 'line', source: 'lines', paint: {
-    'line-color': ['match', ['get', 'pass'], 2, '#00e5ff', '#ffd400'],
-    'line-width': ['case', ['get', 'transit'], 1.5, 2.5],
-    'line-opacity': ['case', ['get', 'transit'], 0.7, 1] } });
-  map.addLayer({ id: 'trace', type: 'line', source: 'trace', paint: { 'line-color': '#ffd400', 'line-width': 3, 'line-dasharray': [2, 1] } });
+  if (FLAT_MAP) startOverlay();
+  else {
+    map.addSource('trace', { type: 'geojson', data: empty });
+    map.addSource('drawn', { type: 'geojson', data: empty });
+    map.addSource('flown', { type: 'geojson', data: empty });
+    map.addSource('lines', { type: 'geojson', data: empty });
+    map.addLayer({ id: 'flown-fill', type: 'fill', source: 'flown', paint: { 'fill-color': '#d6127e', 'fill-opacity': 0.16 } });
+    map.addLayer({ id: 'flown-line', type: 'line', source: 'flown', paint: { 'line-color': '#d6127e', 'line-width': 3 } });
+    map.addLayer({ id: 'drawn-line', type: 'line', source: 'drawn', paint: { 'line-color': '#ffffff', 'line-width': 2, 'line-dasharray': [2, 2] } });
+    map.addLayer({ id: 'lines', type: 'line', source: 'lines', paint: {
+      'line-color': ['match', ['get', 'pass'], 2, '#00e5ff', '#ffd400'],
+      'line-width': ['case', ['get', 'transit'], 1.5, 2.5],
+      'line-opacity': ['case', ['get', 'transit'], 0.7, 1] } });
+    map.addLayer({ id: 'trace', type: 'line', source: 'trace', paint: { 'line-color': '#ffd400', 'line-width': 3, 'line-dasharray': [2, 1] } });
+  }
   applyLayers();
   $('draw').disabled = false;
   $('takeoffBtn').disabled = false;
@@ -385,7 +430,7 @@ canvas.addEventListener('pointermove', e => {
   const p = relPoint(e), last = stroke[stroke.length - 1];
   if (Math.hypot(p[0] - last[0], p[1] - last[1]) < 3) return;
   stroke.push(p);
-  map.getSource('trace').setData({ type: 'Feature', geometry: { type: 'LineString', coordinates: stroke.map(toLngLat) } });
+  setShape('trace', { type: 'Feature', geometry: { type: 'LineString', coordinates: stroke.map(toLngLat) } });
 });
 canvas.addEventListener('pointerup', finishStroke);
 canvas.addEventListener('pointercancel', finishStroke);
@@ -393,7 +438,7 @@ canvas.addEventListener('pointercancel', finishStroke);
 function finishStroke() {
   if (!drawing || !stroke) return;
   const pts = stroke; stroke = null;
-  map.getSource('trace').setData(empty);
+  setShape('trace', empty);
   if (pts.length < 8) { msg('Too small. Drag a bigger loop.'); return; }
   const simple = rdp(pts, 4);
   if (simple.length < 3) { msg('Could not make a shape from that. Try again.'); return; }
@@ -437,7 +482,7 @@ function signedArea(r) {
 }
 
 function areaChanged() {
-  map.getSource('drawn').setData({ type: 'Feature', geometry: { type: 'Polygon', coordinates: [ring.concat([ring[0]])] } });
+  setShape('drawn', { type: 'Feature', geometry: { type: 'Polygon', coordinates: [ring.concat([ring[0]])] } });
   $('clear').disabled = false;
   $('draw').textContent = 'Redraw';
   $('s2').classList.add('done');
@@ -447,7 +492,7 @@ function areaChanged() {
 $('clear').addEventListener('click', () => {
   ring = null; takeoff = null; lastPlan = null;
   if (marker) { marker.remove(); marker = null; }
-  ['drawn', 'flown', 'lines'].forEach(s => map.getSource(s).setData(empty));
+  ['drawn', 'flown', 'lines'].forEach(s => setShape(s, empty));
   ['acres', 'photos', 'mins', 'batts', 'gsd', 'relief'].forEach(id => $(id).textContent = '–');
   $('card').hidden = true; $('warns').innerHTML = ''; $('tstat').textContent = '';
   $('tips').innerHTML = '<p>Draw an area to see settings.</p>';
@@ -653,7 +698,7 @@ async function update() {
   const S = settings();
   const nominal = (1 - S.side) * footAcross(S.altFt * FT);
   flown = flownRing(ring, S.margin ? Math.max(10, nominal) : 0);
-  map.getSource('flown').setData({ type: 'Feature', geometry: { type: 'Polygon', coordinates: [flown.concat([flown[0]])] } });
+  setShape('flown', { type: 'Feature', geometry: { type: 'Polygon', coordinates: [flown.concat([flown[0]])] } });
   const my = ++gen;
   $('tstat').textContent = 'Checking the terrain…';
   let t = null;
@@ -671,7 +716,7 @@ function render(P) {
       if (i) feats.push({ type: 'Feature', properties: { pass: k + 1, transit: true }, geometry: { type: 'LineString', coordinates: [p.segsLL[i - 1][1], g[0]] } });
     });
   });
-  map.getSource('lines').setData({ type: 'FeatureCollection', features: feats });
+  setShape('lines', { type: 'FeatureCollection', features: feats });
 
   const t = P.t, inch = gsd(P.altM) / 0.0254;
   $('acres').textContent = P.acres.toFixed(1);

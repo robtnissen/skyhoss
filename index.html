@@ -19,12 +19,14 @@ if (!Array.prototype.flat) Array.prototype.flat = function (depth) {
   return this.reduce(function (out, v) { return out.concat(Array.isArray(v) && d > 1 ? v.flat(d - 1) : Array.isArray(v) && d < 1 ? [v] : v); }, []);
 };
 if (!Array.prototype.flatMap) Array.prototype.flatMap = function (fn, self) { return this.map(fn, self).flat(); };
-window.addEventListener('error', function (e) {
+function showError(text) {
   var w = document.getElementById('warn');
-  if (!w || !e.message || window.MAP_READY || !w.hidden) return;
-  w.textContent = 'The map could not start: ' + e.message;
+  if (!w || !text || !w.hidden) return;
+  w.textContent = (window.MAP_READY ? 'Something went wrong: ' : 'The map could not start: ') + text;
   w.hidden = false;
-});
+}
+window.addEventListener('error', function (e) { showError(e.message); });
+window.addEventListener('unhandledrejection', function (e) { showError(String(e.reason && e.reason.message || e.reason)); });
 document.write('<link rel="stylesheet" href="' + MAPLIBRE + '.css">');
 </script>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap">
@@ -79,6 +81,7 @@ ul.warns li.bad{color:var(--bad);font-weight:600}
 .tips p{color:var(--ink);font-size:14px}
 code{font-size:13px;background:var(--code);padding:1px 4px;border-radius:3px}
 #msg{font-size:14px;min-height:1.5em;color:var(--brown)}
+#map.drawing,#map.drawing *{touch-action:none!important}
 #tstat{font-size:13px;color:var(--muted)}
 </style>
 </head>
@@ -272,7 +275,8 @@ function applyLayers() {
 ['imagery', 'labels', 'terrain3d'].forEach(id => $(id).addEventListener('change', () => { applyLayers(); save(); }));
 
 const empty = { type: 'FeatureCollection', features: [] };
-map.on('load', () => {
+// style.load, not load: drawing must not wait for every picture on a slow connection
+map.once('style.load', () => {
   window.MAP_READY = true;
   map.addSource('trace', { type: 'geojson', data: empty });
   map.addSource('drawn', { type: 'geojson', data: empty });
@@ -334,6 +338,7 @@ function setDrawMode(on) {
   $('draw').classList.toggle('on', on);
   $('draw').textContent = on ? 'Drag on map…' : (ring ? 'Redraw' : 'Draw area');
   canvas.style.cursor = on ? 'crosshair' : '';
+  $('map').classList.toggle('drawing', on);
   if (on) {
     map.dragPan.disable(); map.dragRotate.disable(); map.touchZoomRotate.disable();
     if (map.getPitch() > 0 || map.getBearing() !== 0) map.easeTo({ pitch: 0, bearing: 0 });
@@ -367,6 +372,8 @@ function setTakeoff(p, run) {
 
 const relPoint = e => { const r = canvas.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
 const toLngLat = p => { const ll = map.unproject(p); return [ll.lng, ll.lat]; };
+// Stops a touchscreen from taking the drag as a scroll, which would cancel the loop.
+['touchstart', 'touchmove'].forEach(n => canvas.addEventListener(n, e => { if (drawing && e.cancelable) e.preventDefault(); }, { passive: false }));
 canvas.addEventListener('pointerdown', e => {
   if (!drawing) return;
   e.preventDefault();

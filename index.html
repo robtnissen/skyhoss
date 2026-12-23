@@ -1,0 +1,764 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SKYHOSS mission planner</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.0/dist/maplibre-gl.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap">
+<style>
+:root{color-scheme:light dark;--land:light-dark(#fbfbf2,#0d1c24);--ink:light-dark(#13242e,#e8f1f4);--muted:light-dark(#4d5e66,#9fb3bb);--line:light-dark(#d9dccb,#21363f);--brown:#a8551b;--mag:#d6127e;--bad:light-dark(#b3261e,#ff8a80)}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--land);color:var(--ink);font:16px/1.5 Overpass,system-ui,sans-serif;display:grid;grid-template-columns:380px minmax(0,1fr);overflow:hidden}
+button,input,select{font:inherit}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media (max-width:760px){body{grid-template-columns:1fr;grid-template-rows:58vh auto;overflow:auto}#map{order:-1}}
+aside{padding:22px 20px;overflow-y:auto;border-right:1px solid var(--line);display:flex;flex-direction:column;gap:18px}
+h1{font-weight:800;font-size:32px;line-height:1.05;margin:0}
+aside p{margin:0;color:var(--muted);font-size:15px}
+.step{border-top:1px solid var(--line);padding-top:14px;display:grid;gap:10px}
+.step h2{margin:0;font-size:17px;font-weight:800;display:flex;gap:10px;align-items:center}
+.n{width:26px;height:26px;border-radius:50%;background:var(--brown);color:#fff;display:grid;place-items:center;font-size:14px;flex:none}
+.step.done .n{background:var(--mag)}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.row>*{flex:1 1 auto}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+label{font-size:14px;color:var(--muted);display:grid;gap:4px}
+label.check{display:flex;gap:8px;align-items:center;color:var(--ink);font-size:15px}
+label.check input{width:20px;height:20px;min-height:0}
+input,select{min-height:44px;padding:8px 10px;font-size:16px;border:1px solid var(--line);border-radius:6px;background:light-dark(#fff,#13242e);color:var(--ink);width:100%}
+button{min-height:44px;padding:8px 16px;border-radius:6px;border:1px solid var(--ink);background:transparent;color:var(--ink);font-weight:600;cursor:pointer}
+button.main{background:var(--mag);border-color:var(--mag);color:#fff}
+button.on{background:var(--brown);border-color:var(--brown);color:#fff}
+button:disabled{opacity:.4;cursor:not-allowed}
+button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid var(--mag);outline-offset:2px}
+details{border:1px solid var(--line);border-radius:6px;padding:8px 10px}
+summary{cursor:pointer;font-weight:600;font-size:15px}
+details[open] summary{margin-bottom:8px}
+details .two,details label{margin-top:6px}
+.stats{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+.stats div{border:1px solid var(--line);border-radius:6px;padding:6px 8px}
+.stats b{display:block;font-size:20px;font-weight:800;line-height:1.1}
+.stats span{font-size:12px;color:var(--muted)}
+.card{border:2px solid var(--mag);border-radius:8px;padding:12px 14px}
+.card h3{margin:0 0 8px;font-size:15px;font-weight:800;text-transform:uppercase;letter-spacing:.04em;color:var(--mag)}
+.card dl{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;margin:0}
+.card dt{color:var(--muted);font-size:14px;padding-top:2px}
+.card dd{margin:0;font-weight:800;font-size:17px}
+.card dd small{font-weight:400;color:var(--muted);font-size:13px}
+ul.warns{margin:0;padding-left:18px;display:grid;gap:4px;font-size:14px}
+ul.warns li.bad{color:var(--bad);font-weight:600}
+.note{font-size:13px;color:var(--muted)}
+.tips{font-size:14px;display:grid;gap:6px}
+.tips p{color:var(--ink);font-size:14px}
+code{font-size:13px;background:light-dark(#eef0e4,#13242e);padding:1px 4px;border-radius:3px}
+#msg{font-size:14px;min-height:1.5em;color:var(--brown)}
+#tstat{font-size:13px;color:var(--muted)}
+</style>
+</head>
+<body>
+<aside>
+  <div>
+    <h1>SKYHOSS mission planner</h1>
+    <p>Circle a site and get a mapping mission tuned for WebODM, ready for Autel Explorer.</p>
+  </div>
+
+  <section class="step" id="s1">
+    <h2><span class="n">1</span>Find the site</h2>
+    <div class="row">
+      <input id="goto" placeholder="Place, address, or lat, long" aria-label="Place, address, or latitude and longitude">
+      <button id="gobtn" style="flex:0 0 auto">Go</button>
+    </div>
+    <div class="two">
+      <label>Imagery
+        <select id="imagery">
+          <option value="clarity">Esri Clarity (sharpest)</option>
+          <option value="esri">Esri World Imagery</option>
+          <option value="naip">USGS aerial (US only)</option>
+        </select>
+      </label>
+      <div style="display:grid;gap:2px;align-content:end">
+        <label class="check"><input type="checkbox" id="labels" checked>Roads &amp; names</label>
+        <label class="check"><input type="checkbox" id="terrain3d">3D terrain</label>
+      </div>
+    </div>
+  </section>
+
+  <section class="step" id="s2">
+    <h2><span class="n">2</span>Circle it</h2>
+    <p>Press Draw, then drag a rough loop. Then click your takeoff spot so heights over hills come out right.</p>
+    <div class="row">
+      <button id="draw" disabled>Draw area</button>
+      <button id="takeoffBtn" disabled>Set takeoff</button>
+      <button id="clear" disabled>Clear</button>
+    </div>
+  </section>
+
+  <section class="step" id="s3">
+    <h2><span class="n">3</span>What are you mapping?</h2>
+    <label>Goal
+      <select id="goal">
+        <option value="map">Map &amp; elevation (orthophoto, contours, drainage)</option>
+        <option value="veg">Trees, crops or grass</option>
+        <option value="model">3D model of buildings or structures</option>
+      </select>
+    </label>
+    <label>Altitude above takeoff (ft)<input id="alt" type="number" min="50" max="400" step="10" value="200"></label>
+    <label class="check"><input type="checkbox" id="margin" checked>Fly past the edges (cleaner map borders)</label>
+    <label>Mission name<input id="name" value="Survey area"></label>
+    <details>
+      <summary>Fine-tune</summary>
+      <div class="two">
+        <label>Front overlap %<input id="front" type="number" min="60" max="90" step="1"></label>
+        <label>Side overlap %<input id="side" type="number" min="50" max="90" step="1"></label>
+        <label>Line direction °<input id="dir" type="number" min="0" max="179" step="1" placeholder="Auto"></label>
+        <label>Max speed (mph)<input id="vmax" type="number" min="2" max="30" step="1" value="18"></label>
+        <label>Min photo interval (s)<input id="interval" type="number" min="1" max="10" step="0.5" value="2"></label>
+        <label>Usable minutes / battery<input id="batt" type="number" min="10" max="40" step="1" value="25"></label>
+      </div>
+      <p class="note" style="margin-top:8px">Overlap left blank uses the goal's default. These are the overlaps you get on the <i>highest</i> ground; the app raises the Explorer numbers to make up for hills.</p>
+    </details>
+  </section>
+
+  <section class="step" id="s4">
+    <h2><span class="n">4</span>Mission</h2>
+    <div id="tstat"></div>
+    <div class="stats">
+      <div><b id="acres">–</b><span>acres flown</span></div>
+      <div><b id="photos">–</b><span>photos</span></div>
+      <div><b id="mins">–</b><span>minutes</span></div>
+      <div><b id="batts">–</b><span>batteries</span></div>
+      <div><b id="gsd">–</b><span>in / pixel</span></div>
+      <div><b id="relief">–</b><span>ft of hills</span></div>
+    </div>
+    <div class="card" id="card" hidden></div>
+    <ul class="warns" id="warns"></ul>
+    <button class="main" id="gen" disabled>Download mission KML</button>
+    <button id="prev" disabled>Download preview KML (Google Earth / QGIS)</button>
+    <div id="msg" role="status"></div>
+    <p class="note">In Explorer: open the KML, pick <b>Polygon mission</b>, then type in the settings from the card. Check that Explorer's lines run the same way as the yellow lines here.</p>
+  </section>
+
+  <section class="step" id="s5">
+    <h2><span class="n">5</span>Processing in WebODM</h2>
+    <div class="tips" id="tips"><p>Draw an area to see settings.</p></div>
+  </section>
+</aside>
+
+<div id="map" style="height:100%;min-height:58vh;touch-action:none;position:relative">
+  <div id="warn" hidden style="position:absolute;inset:auto 12px 12px 12px;z-index:5;background:#13242e;color:#fff;padding:12px 14px;border-radius:6px;font-size:15px"></div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.0/dist/maplibre-gl.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@turf/turf@7.2.0/turf.min.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const warnBox = t => { const w = $('warn'); w.textContent = t; w.hidden = false; };
+if (!window.maplibregl || !window.turf) {
+  warnBox('The map tools did not load. Open this file in Chrome with internet on.');
+  throw new Error('libraries missing');
+}
+const msg = t => { $('msg').textContent = t; };
+
+// ---------- Camera and flight constants
+// Autel EVO II Pro (XL705), 5472 x 3648 px. Focal length 4247 px, solved by
+// WebODM from your own photos (cameras.json: focal 0.7762 x 5472).
+const CAM = { w: 5472, h: 3648, f: 4247 };
+const FT = 0.3048, MPH = 2.23694, ACRE = 4046.8564224;
+const gsd = h => h / CAM.f;                    // meters per pixel
+const footAcross = h => h * CAM.w / CAM.f;     // ground width across the flight line
+const footAlong = h => h * CAM.h / CAM.f;      // ground length along the flight line
+const BLUR_PX = 0.7;     // max motion blur in pixels during one exposure
+const TURN_S = 8;        // seconds per turn at a line end
+const OVERHEAD_S = 120;  // climb, fly to start, return, land
+
+const GOALS = {
+  map: { front: 80, side: 70, gimbal: -90, cross: false,
+    preset: '<b>High Resolution</b>, or <b>DSM + DTM</b> when you want bare-ground elevation (drainage, contours).' },
+  veg: { front: 85, side: 75, gimbal: -90, cross: false,
+    preset: '<b>Forest</b> for trees, <b>Field</b> for crops and grass. Leaves and grass all look alike, so the extra overlap matters.' },
+  model: { front: 80, side: 70, gimbal: -70, cross: true,
+    preset: '<b>3D Model</b> (or <b>Buildings</b>). Put the photos from both flights in one task.' }
+};
+
+// ---------- Saved settings
+const SAVE_KEY = 'skyhoss-planner';
+const saved = (() => { try { return JSON.parse(localStorage.getItem(SAVE_KEY)) || {}; } catch { return {}; } })();
+const FIELDS = ['imagery', 'labels', 'terrain3d', 'goal', 'alt', 'margin', 'name', 'front', 'side', 'dir', 'vmax', 'interval', 'batt'];
+for (const k of FIELDS) if (saved[k] !== undefined) { const el = $(k); if (el.type === 'checkbox') el.checked = saved[k]; else el.value = saved[k]; }
+function save() {
+  const o = { ring, takeoff };
+  for (const k of FIELDS) { const el = $(k); o[k] = el.type === 'checkbox' ? el.checked : el.value; }
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify(o)); } catch {}
+}
+
+// ---------- Map
+const ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services/';
+const ESRI_ATTR = 'Imagery © Esri, Maxar, Earthstar Geographics, and the GIS User Community';
+const raster = (url, maxzoom, attribution) => ({ type: 'raster', tiles: [url], tileSize: 256, maxzoom, attribution });
+const map = new maplibregl.Map({
+  container: 'map',
+  center: [-100, 40],
+  zoom: 1.6,
+  maxZoom: 21,
+  attributionControl: { compact: true },
+  style: {
+    version: 8,
+    projection: { type: 'globe' },
+    sources: {
+      esri: raster(ESRI + 'World_Imagery/MapServer/tile/{z}/{y}/{x}', 19, ESRI_ATTR),
+      clarity: raster('https://clarity.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', 19, ESRI_ATTR),
+      naip: raster('https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/{z}/{y}/{x}', 16, 'USGS The National Map'),
+      roads: raster(ESRI + 'Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}', 19, 'Esri'),
+      labels: raster(ESRI + 'Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', 19, 'Esri'),
+      dem: { type: 'raster-dem', tiles: ['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'], encoding: 'terrarium', tileSize: 256, maxzoom: 15, attribution: 'Terrain: AWS Terrain Tiles (USGS 3DEP in the US)' }
+    },
+    layers: [
+      { id: 'bg', type: 'background', paint: { 'background-color': '#0d1c24' } },
+      { id: 'esri', type: 'raster', source: 'esri' },
+      { id: 'clarity', type: 'raster', source: 'clarity' },
+      { id: 'naip', type: 'raster', source: 'naip', layout: { visibility: 'none' } },
+      { id: 'roads', type: 'raster', source: 'roads' },
+      { id: 'labels', type: 'raster', source: 'labels' }
+    ]
+  }
+});
+map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'top-right');
+map.addControl(new maplibregl.ScaleControl({ unit: 'imperial' }), 'bottom-right');
+
+let tileFails = 0;
+map.on('error', e => {
+  if (e && e.sourceId === 'esri' && ++tileFails === 3)
+    warnBox('Satellite imagery is being blocked. Open this file in Chrome with internet on.');
+});
+
+function applyLayers() {
+  const im = $('imagery').value;
+  map.setLayoutProperty('clarity', 'visibility', im === 'clarity' ? 'visible' : 'none');
+  map.setLayoutProperty('naip', 'visibility', im === 'naip' ? 'visible' : 'none');
+  const lab = $('labels').checked ? 'visible' : 'none';
+  map.setLayoutProperty('roads', 'visibility', lab);
+  map.setLayoutProperty('labels', 'visibility', lab);
+  map.setTerrain($('terrain3d').checked ? { source: 'dem', exaggeration: 1 } : null);
+  if ($('terrain3d').checked && map.getPitch() < 20 && map.getZoom() > 12) map.easeTo({ pitch: 55 });
+}
+['imagery', 'labels', 'terrain3d'].forEach(id => $(id).addEventListener('change', () => { applyLayers(); save(); }));
+
+const empty = { type: 'FeatureCollection', features: [] };
+map.on('load', () => {
+  map.addSource('trace', { type: 'geojson', data: empty });
+  map.addSource('drawn', { type: 'geojson', data: empty });
+  map.addSource('flown', { type: 'geojson', data: empty });
+  map.addSource('lines', { type: 'geojson', data: empty });
+  map.addLayer({ id: 'flown-fill', type: 'fill', source: 'flown', paint: { 'fill-color': '#d6127e', 'fill-opacity': 0.16 } });
+  map.addLayer({ id: 'flown-line', type: 'line', source: 'flown', paint: { 'line-color': '#d6127e', 'line-width': 3 } });
+  map.addLayer({ id: 'drawn-line', type: 'line', source: 'drawn', paint: { 'line-color': '#ffffff', 'line-width': 2, 'line-dasharray': [2, 2] } });
+  map.addLayer({ id: 'lines', type: 'line', source: 'lines', paint: {
+    'line-color': ['match', ['get', 'pass'], 2, '#00e5ff', '#ffd400'],
+    'line-width': ['case', ['get', 'transit'], 1.5, 2.5],
+    'line-opacity': ['case', ['get', 'transit'], 0.7, 1] } });
+  map.addLayer({ id: 'trace', type: 'line', source: 'trace', paint: { 'line-color': '#ffd400', 'line-width': 3, 'line-dasharray': [2, 1] } });
+  applyLayers();
+  $('draw').disabled = false;
+  $('takeoffBtn').disabled = false;
+  if (Array.isArray(saved.ring) && saved.ring.length >= 3) {
+    ring = saved.ring;
+    if (Array.isArray(saved.takeoff)) setTakeoff(saved.takeoff, false);
+    const b = new maplibregl.LngLatBounds();
+    ring.forEach(p => b.extend(p));
+    map.fitBounds(b, { padding: 80, maxZoom: 18, duration: 0 });
+    areaChanged();
+  }
+});
+
+// ---------- Search
+$('gobtn').addEventListener('click', async () => {
+  const q = $('goto').value.trim();
+  if (!q) return;
+  const m = q.match(/^\s*(-?\d+(?:\.\d+)?)\s*[, ]\s*(-?\d+(?:\.\d+)?)\s*$/);
+  if (m) {
+    const lat = +m[1], lng = +m[2];
+    if (Math.abs(lat) > 90 || Math.abs(lng) > 180) { msg('That spot is off the map.'); return; }
+    msg('');
+    map.flyTo({ center: [lng, lat], zoom: 17 });
+    return;
+  }
+  msg('Searching…');
+  try {
+    const r = await fetch('https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/findAddressCandidates?f=json&maxLocations=1&SingleLine=' + encodeURIComponent(q));
+    const c = (await r.json()).candidates?.[0];
+    if (!c) { msg('No match. Try a town and state, or lat, long.'); return; }
+    msg('');
+    const x = c.extent;
+    if (x && x.xmax - x.xmin < 2) map.fitBounds([[x.xmin, x.ymin], [x.xmax, x.ymax]], { maxZoom: 17 });
+    else map.flyTo({ center: [c.location.x, c.location.y], zoom: x ? 11 : 17 });
+  } catch { msg('Search failed. Type lat, long instead.'); }
+});
+$('goto').addEventListener('keydown', e => { if (e.key === 'Enter') $('gobtn').click(); });
+
+// ---------- Freehand drawing
+let drawing = false, stroke = null, ring = null, takeoff = null, pickTakeoff = false, marker = null;
+const canvas = map.getCanvasContainer();
+
+function setDrawMode(on) {
+  drawing = on;
+  if (on) setPickTakeoff(false);
+  $('draw').classList.toggle('on', on);
+  $('draw').textContent = on ? 'Drag on map…' : (ring ? 'Redraw' : 'Draw area');
+  canvas.style.cursor = on ? 'crosshair' : '';
+  if (on) {
+    map.dragPan.disable(); map.dragRotate.disable(); map.touchZoomRotate.disable();
+    if (map.getPitch() > 0 || map.getBearing() !== 0) map.easeTo({ pitch: 0, bearing: 0 });
+  } else { map.dragPan.enable(); map.dragRotate.enable(); map.touchZoomRotate.enable(); }
+}
+function setPickTakeoff(on) {
+  pickTakeoff = on;
+  $('takeoffBtn').classList.toggle('on', on);
+  $('takeoffBtn').textContent = on ? 'Click the map…' : (takeoff ? 'Move takeoff' : 'Set takeoff');
+  if (on) { if (drawing) setDrawMode(false); canvas.style.cursor = 'crosshair'; }
+  else if (!drawing) canvas.style.cursor = '';
+}
+$('draw').addEventListener('click', () => setDrawMode(!drawing));
+$('takeoffBtn').addEventListener('click', () => setPickTakeoff(!pickTakeoff));
+map.on('click', e => {
+  if (!pickTakeoff) return;
+  setPickTakeoff(false);
+  setTakeoff([e.lngLat.lng, e.lngLat.lat], true);
+});
+function setTakeoff(p, run) {
+  takeoff = p;
+  if (!marker) {
+    marker = new maplibregl.Marker({ color: '#ffd400', draggable: true }).setLngLat(p).addTo(map);
+    marker.on('dragend', () => { const l = marker.getLngLat(); takeoff = [l.lng, l.lat]; save(); update(); });
+  } else marker.setLngLat(p);
+  $('takeoffBtn').textContent = 'Move takeoff';
+  $('clear').disabled = false;
+  save();
+  if (run) update();
+}
+
+const relPoint = e => { const r = canvas.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+const toLngLat = p => { const ll = map.unproject(p); return [ll.lng, ll.lat]; };
+canvas.addEventListener('pointerdown', e => {
+  if (!drawing) return;
+  e.preventDefault();
+  canvas.setPointerCapture(e.pointerId);
+  stroke = [relPoint(e)];
+});
+canvas.addEventListener('pointermove', e => {
+  if (!drawing || !stroke) return;
+  const p = relPoint(e), last = stroke[stroke.length - 1];
+  if (Math.hypot(p[0] - last[0], p[1] - last[1]) < 3) return;
+  stroke.push(p);
+  map.getSource('trace').setData({ type: 'Feature', geometry: { type: 'LineString', coordinates: stroke.map(toLngLat) } });
+});
+canvas.addEventListener('pointerup', finishStroke);
+canvas.addEventListener('pointercancel', finishStroke);
+
+function finishStroke() {
+  if (!drawing || !stroke) return;
+  const pts = stroke; stroke = null;
+  map.getSource('trace').setData(empty);
+  if (pts.length < 8) { msg('Too small. Drag a bigger loop.'); return; }
+  const simple = rdp(pts, 4);
+  if (simple.length < 3) { msg('Could not make a shape from that. Try again.'); return; }
+  let ll = simple.map(toLngLat);
+  if (ll.some(c => !isFinite(c[0]) || !isFinite(c[1]))) { msg('Part of the loop is off the globe. Zoom in and redraw.'); return; }
+  // A loop that crosses itself (usually where the end overshoots the start) is cut apart
+  // and the biggest piece kept. A real figure-8 is refused.
+  const poly = turf.polygon([ll.concat([ll[0]])]);
+  if (turf.kinks(poly).features.length) {
+    const parts = turf.unkinkPolygon(poly).features.map(f => [f, turf.area(f)]).sort((a, b) => b[1] - a[1]);
+    const total = parts.reduce((s, p) => s + p[1], 0);
+    if (!parts.length || parts[0][1] / total < 0.85) { msg('Your loop crosses over itself. Draw one clean loop.'); return; }
+    ll = parts[0][0].geometry.coordinates[0].slice(0, -1);
+  }
+  if (signedArea(ll) < 0) ll.reverse();
+  ring = ll;
+  setDrawMode(false);
+  msg('');
+  save();
+  areaChanged();
+}
+
+function rdp(pts, eps) {
+  if (pts.length < 3) return pts.slice();
+  const a = pts[0], b = pts[pts.length - 1];
+  let max = 0, idx = 0;
+  for (let i = 1; i < pts.length - 1; i++) { const d = segDist(pts[i], a, b); if (d > max) { max = d; idx = i; } }
+  if (max <= eps) return [a, b];
+  return rdp(pts.slice(0, idx + 1), eps).slice(0, -1).concat(rdp(pts.slice(idx), eps));
+}
+function segDist(p, a, b) {
+  const dx = b[0] - a[0], dy = b[1] - a[1], L = dx * dx + dy * dy;
+  let t = L ? ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / L : 0;
+  t = Math.max(0, Math.min(1, t));
+  return Math.hypot(p[0] - (a[0] + t * dx), p[1] - (a[1] + t * dy));
+}
+function signedArea(r) {
+  let s = 0;
+  for (let i = 0; i < r.length; i++) { const [x1, y1] = r[i], [x2, y2] = r[(i + 1) % r.length]; s += x1 * y2 - x2 * y1; }
+  return s / 2;
+}
+
+function areaChanged() {
+  map.getSource('drawn').setData({ type: 'Feature', geometry: { type: 'Polygon', coordinates: [ring.concat([ring[0]])] } });
+  $('clear').disabled = false;
+  $('draw').textContent = 'Redraw';
+  $('s2').classList.add('done');
+  update();
+}
+
+$('clear').addEventListener('click', () => {
+  ring = null; takeoff = null; lastPlan = null;
+  if (marker) { marker.remove(); marker = null; }
+  ['drawn', 'flown', 'lines'].forEach(s => map.getSource(s).setData(empty));
+  ['acres', 'photos', 'mins', 'batts', 'gsd', 'relief'].forEach(id => $(id).textContent = '–');
+  $('card').hidden = true; $('warns').innerHTML = ''; $('tstat').textContent = '';
+  $('tips').innerHTML = '<p>Draw an area to see settings.</p>';
+  $('gen').disabled = true; $('prev').disabled = true; $('clear').disabled = true;
+  ['s2', 's3', 's4'].forEach(s => $(s).classList.remove('done'));
+  setDrawMode(false); setPickTakeoff(false);
+  msg('');
+  save();
+});
+
+// ---------- Geometry helpers
+function makeProj([lng0, lat0]) {
+  const R = 6371008.8, k = Math.PI / 180, c = Math.cos(lat0 * k);
+  return {
+    fwd: ([lng, lat]) => [(lng - lng0) * k * R * c, (lat - lat0) * k * R],
+    inv: ([x, y]) => [x / (k * R * c) + lng0, y / (k * R) + lat0]
+  };
+}
+
+// The area actually flown: the drawn loop pushed out by one flight-line gap,
+// so the map edges get full overlap. Kept to a modest number of corners.
+function flownRing(r, margin) {
+  let f = turf.polygon([r.concat([r[0]])]);
+  if (margin > 0) {
+    const b = turf.buffer(f, margin, { units: 'meters', steps: 6 });
+    let rings = b.geometry.type === 'MultiPolygon' ? b.geometry.coordinates.map(p => p[0]) : [b.geometry.coordinates[0]];
+    rings.sort((x, y) => turf.area(turf.polygon([y])) - turf.area(turf.polygon([x])));
+    f = turf.polygon([rings[0]]);
+    let tol = margin / 111320 / 6, s = turf.simplify(f, { tolerance: tol, highQuality: true });
+    while (s.geometry.coordinates[0].length > 41 && tol < 0.01) { tol *= 1.6; s = turf.simplify(f, { tolerance: tol, highQuality: true }); }
+    f = s;
+  }
+  const out = f.geometry.coordinates[0].slice(0, -1);
+  if (signedArea(out) < 0) out.reverse();
+  return out;
+}
+
+// Parallel flight lines across a polygon (local meters) at a bearing (degrees from north).
+function sweep(xy, theta, spacing) {
+  const t = theta * Math.PI / 180, u = [Math.sin(t), Math.cos(t)], n = [Math.cos(t), -Math.sin(t)];
+  const P = xy.map(p => [p[0] * u[0] + p[1] * u[1], p[0] * n[0] + p[1] * n[1]]);
+  let bmin = Infinity, bmax = -Infinity;
+  for (const p of P) { bmin = Math.min(bmin, p[1]); bmax = Math.max(bmax, p[1]); }
+  const width = bmax - bmin, count = Math.max(1, Math.ceil(width / spacing));
+  const start = bmin + (width - (count - 1) * spacing) / 2;
+  const rows = [];
+  for (let i = 0; i < count; i++) {
+    const b = start + i * spacing;
+    let lo = Infinity, hi = -Infinity;
+    for (let j = 0; j < P.length; j++) {
+      const p1 = P[j], p2 = P[(j + 1) % P.length];
+      if ((p1[1] <= b && b < p2[1]) || (p2[1] <= b && b < p1[1])) {
+        const a = p1[0] + (b - p1[1]) / (p2[1] - p1[1]) * (p2[0] - p1[0]);
+        lo = Math.min(lo, a); hi = Math.max(hi, a);
+      }
+    }
+    if (hi > lo) rows.push([lo, hi, b]);
+  }
+  const segs = rows.map((r, i) => i % 2 ? [r[1], r[0], r[2]] : r);
+  let len = 0, transit = 0;
+  segs.forEach((s, i) => {
+    len += Math.abs(s[1] - s[0]);
+    if (i) { const p = segs[i - 1]; transit += Math.hypot(s[0] - p[1], s[2] - p[2]); }
+  });
+  const toXY = (a, b) => [a * u[0] + b * n[0], a * u[1] + b * n[1]];
+  return { theta, len, transit, turns: Math.max(0, segs.length - 1),
+    segs: segs.map(s => ({ a: toXY(s[0], s[2]), b: toXY(s[1], s[2]), len: Math.abs(s[1] - s[0]) })) };
+}
+const passTime = (p, v) => (p.len + p.transit) / v + p.turns * TURN_S;
+
+// ---------- Terrain (AWS Terrain Tiles, Terrarium encoding)
+const tileCache = new Map();
+function loadTile(z, x, y) {
+  const k = `${z}/${x}/${y}`;
+  if (!tileCache.has(k)) tileCache.set(k, new Promise((res, rej) => {
+    const im = new Image();
+    im.crossOrigin = 'anonymous';
+    im.onload = () => {
+      const c = document.createElement('canvas'); c.width = c.height = 256;
+      const g = c.getContext('2d', { willReadFrequently: true });
+      g.drawImage(im, 0, 0);
+      res(g.getImageData(0, 0, 256, 256).data);
+    };
+    im.onerror = () => { tileCache.delete(k); rej(new Error('terrain tile')); };
+    im.src = `https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${k}.png`;
+  }));
+  return tileCache.get(k);
+}
+function tileXY(lng, lat, z) {
+  const n = 2 ** z, r = lat * Math.PI / 180;
+  return [(lng + 180) / 360 * n, (1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * n];
+}
+async function elevAt(points, z) {
+  const keys = new Set(points.map(([lng, lat]) => tileXY(lng, lat, z).map(Math.floor).join(',')));
+  const data = {};
+  await Promise.all([...keys].map(async k => { const [x, y] = k.split(',').map(Number); data[k] = await loadTile(z, x, y); }));
+  return points.map(([lng, lat]) => {
+    const [x, y] = tileXY(lng, lat, z), tx = Math.floor(x), ty = Math.floor(y), d = data[tx + ',' + ty];
+    const px = Math.min(255, Math.floor((x - tx) * 256)), py = Math.min(255, Math.floor((y - ty) * 256)), i = (py * 256 + px) * 4;
+    return d[i] * 256 + d[i + 1] + d[i + 2] / 256 - 32768;
+  });
+}
+async function terrainStats(r, to) {
+  const xs = r.map(p => p[0]), ys = r.map(p => p[1]);
+  const bb = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+  let z = 15;
+  for (; z > 9; z--) {
+    const a = tileXY(bb[0], bb[3], z).map(Math.floor), b = tileXY(bb[2], bb[1], z).map(Math.floor);
+    if ((b[0] - a[0] + 1) * (b[1] - a[1] + 1) <= 16) break;
+  }
+  const poly = turf.polygon([r.concat([r[0]])]), pts = r.slice(), N = 32;
+  for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
+    const p = [bb[0] + (bb[2] - bb[0]) * (i + 0.5) / N, bb[1] + (bb[3] - bb[1]) * (j + 0.5) / N];
+    if (turf.booleanPointInPolygon(p, poly)) pts.push(p);
+  }
+  const e = await elevAt(pts, z);
+  let min = Infinity, max = -Infinity;
+  for (const v of e) { if (v < min) min = v; if (v > max) max = v; }
+  const takeoffElev = to ? (await elevAt([to], z))[0] : min;
+  return { min, max, takeoffElev, assumed: !to };
+}
+
+// ---------- Planning
+function settings() {
+  const g = GOALS[$('goal').value];
+  const num = (id, d, lo, hi) => { const v = parseFloat($(id).value); return isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d; };
+  return {
+    goal: $('goal').value, g,
+    altFt: num('alt', 200, 50, 400),
+    margin: $('margin').checked,
+    front: num('front', g.front, 60, 90) / 100,
+    side: num('side', g.side, 50, 90) / 100,
+    dir: $('dir').value.trim() === '' ? null : ((num('dir', 0, -360, 360) % 180) + 180) % 180,
+    vmax: num('vmax', 18, 2, 30) / MPH,
+    interval: num('interval', 2, 1, 10),
+    batt: num('batt', 25, 10, 40)
+  };
+}
+
+function makePlan(S, flown, t) {
+  const altM = S.altFt * FT, warns = [];
+  const relHi = t ? t.max - t.takeoffElev : 0;   // highest ground above takeoff
+  const relLo = t ? t.takeoffElev - t.min : 0;   // takeoff above lowest ground
+  const hMin = altM - relHi, hMax = altM + relLo;
+  const bad = hMin < 15;
+  if (hMin <= 0) warns.push(['bad', `The ground rises ${Math.round(relHi / FT)} ft above takeoff, higher than your altitude. Raise altitude or take off from higher ground.`]);
+  else if (bad) warns.push(['bad', `Only ${Math.round(hMin / FT)} ft above the highest ground. Raise altitude.`]);
+  else if (hMin < 30) warns.push(['', `Only ${Math.round(hMin / FT)} ft above the highest ground. Check for trees, poles and wires.`]);
+  if (hMax > 121.92) warns.push(['bad', `Over the lowest ground you'd be ${Math.round(hMax / FT)} ft up, past the 400 ft limit. Lower the altitude or take off from lower ground.`]);
+
+  // Spacing that gives the target overlap at the highest ground, then the Explorer overlap
+  // numbers (which Explorer applies at takeoff height) that produce that spacing.
+  const hRef = Math.max(hMin, 5);
+  let frontSet = Math.ceil(100 * (1 - (1 - S.front) * footAlong(hRef) / footAlong(altM)) - 1e-9);
+  let sideSet = Math.ceil(100 * (1 - (1 - S.side) * footAcross(hRef) / footAcross(altM)) - 1e-9);
+  if (frontSet > 90 || sideSet > 90) {
+    warns.push(['', 'Hills need more than 90% overlap at this altitude. Capped at 90%, so the high ground gets a little less. Raise altitude to fix.']);
+    frontSet = Math.min(90, frontSet); sideSet = Math.min(90, sideSet);
+  }
+  const d = (1 - frontSet / 100) * footAlong(altM);    // meters between photos
+  const s = (1 - sideSet / 100) * footAcross(altM);    // meters between lines
+
+  // Speed: as fast as the camera can keep up with the photo spacing, up to your max.
+  let mph = Math.max(1, Math.floor(Math.min(d / S.interval, S.vmax) * MPH));
+  const v = mph / MPH;
+  // Shutter: the slowest standard speed (never slower than 1/1000 s) that keeps motion blur
+  // under BLUR_PX pixels on the highest ground, where detail is finest.
+  const needed = v / (BLUR_PX * gsd(hRef));
+  const shutterDen = [1000, 1250, 1600, 2000, 2500, 3200, 4000].find(x => x >= needed) || 4000;
+
+  // Line direction: fewest minutes in the air, unless set by hand.
+  const proj = makeProj(turf.centroid(turf.polygon([flown.concat([flown[0]])])).geometry.coordinates);
+  const xy = flown.map(proj.fwd);
+  const cost = th => passTime(sweep(xy, th, s), v) + (S.g.cross ? passTime(sweep(xy, th + 90, s), v) : 0);
+  let theta = S.dir;
+  if (theta === null) {
+    let best = 0, bc = Infinity;
+    for (let th = 0; th < 180; th += 2) { const c = cost(th); if (c < bc) { bc = c; best = th; } }
+    for (const th of [best - 1, best + 1]) { const c = cost(th); if (c < bc) { bc = c; best = th; } }
+    theta = (best + 180) % 180;
+  }
+  const passes = [sweep(xy, theta, s)];
+  if (S.g.cross) passes.push(sweep(xy, (theta + 90) % 180, s));
+
+  const flightS = passes.map(p => passTime(p, v) + OVERHEAD_S);
+  const photos = passes.reduce((n, p) => n + p.segs.reduce((m, g) => m + Math.floor(g.len / d) + 1, 0), 0);
+  const minutes = flightS.reduce((a, b) => a + b, 0) / 60;
+  const batteries = passes.reduce((n, p, i) => n + Math.max(1, Math.ceil(flightS[i] / 60 / S.batt)), 0);
+  if (batteries > (S.g.cross ? 2 : 1)) warns.push(['', `Needs ${batteries} batteries. Explorer should resume where it stopped after a swap; if yours doesn't, draw the site in smaller pieces.`]);
+  if (t && t.assumed && t.max - t.min > 3) warns.push(['', 'No takeoff spot set, so the plan assumes you take off from the lowest ground (the safe case). Set it for exact numbers.']);
+  if (!t) warns.push(['', 'Terrain data did not load, so the plan assumes flat ground.']);
+
+  for (const p of passes) p.segsLL = p.segs.map(g => [proj.inv(g.a), proj.inv(g.b)]);
+  return { S, altM, hMin, hMax, frontSet, sideSet, d, s, v, mph, theta, shutterDen, passes, photos, minutes, batteries, warns, bad, t,
+    gimbal: S.g.gimbal, acres: turf.area(turf.polygon([flown.concat([flown[0]])])) / ACRE };
+}
+
+// ---------- Update pipeline
+let lastPlan = null, gen = 0, flown = null, timer = null;
+function scheduleUpdate() { clearTimeout(timer); timer = setTimeout(update, 150); }
+async function update() {
+  if (!ring) return;
+  const S = settings();
+  const nominal = (1 - S.side) * footAcross(S.altFt * FT);
+  flown = flownRing(ring, S.margin ? Math.max(10, nominal) : 0);
+  map.getSource('flown').setData({ type: 'Feature', geometry: { type: 'Polygon', coordinates: [flown.concat([flown[0]])] } });
+  const my = ++gen;
+  $('tstat').textContent = 'Checking the terrain…';
+  let t = null;
+  try { t = await terrainStats(flown, takeoff); } catch { t = null; }
+  if (my !== gen) return;
+  render(makePlan(S, flown, t));
+}
+
+function render(P) {
+  lastPlan = P;
+  const feats = [];
+  P.passes.forEach((p, k) => {
+    p.segsLL.forEach((g, i) => {
+      feats.push({ type: 'Feature', properties: { pass: k + 1, transit: false }, geometry: { type: 'LineString', coordinates: g } });
+      if (i) feats.push({ type: 'Feature', properties: { pass: k + 1, transit: true }, geometry: { type: 'LineString', coordinates: [p.segsLL[i - 1][1], g[0]] } });
+    });
+  });
+  map.getSource('lines').setData({ type: 'FeatureCollection', features: feats });
+
+  const t = P.t, inch = gsd(P.altM) / 0.0254;
+  $('acres').textContent = P.acres.toFixed(1);
+  $('photos').textContent = P.photos;
+  $('mins').textContent = Math.ceil(P.minutes);
+  $('batts').textContent = P.batteries;
+  $('gsd').textContent = inch.toFixed(2);
+  $('relief').textContent = t ? Math.round((t.max - t.min) / FT) : '?';
+  $('tstat').textContent = t
+    ? `Ground in the area: ${Math.round(t.min / FT)}–${Math.round(t.max / FT)} ft above sea level. Detail ranges ${(gsd(Math.max(P.hMin, 5)) / 0.0254).toFixed(2)}–${(gsd(P.hMax) / 0.0254).toFixed(2)} in/px (${(gsd(P.altM) * 100).toFixed(1)} cm/px at takeoff height).`
+    : 'Terrain unavailable.';
+
+  const dir2 = P.passes[1] ? `<dt>Second flight</dt><dd>${Math.round(P.passes[1].theta)}° <small>same polygon, new line direction</small></dd>` : '';
+  $('card').innerHTML = `<h3>Explorer settings</h3><dl>
+    <dt>Mission</dt><dd>Polygon mission</dd>
+    <dt>Altitude</dt><dd>${Math.round(P.S.altFt)} ft <small>${Math.round(P.altM)} m</small></dd>
+    <dt>Speed</dt><dd>${P.mph} mph <small>${P.v.toFixed(1)} m/s</small></dd>
+    <dt>Frontlap</dt><dd>${P.frontSet}%</dd>
+    <dt>Sidelap</dt><dd>${P.sideSet}%</dd>
+    <dt>Line direction</dt><dd>${Math.round(P.theta)}° <small>from north, clockwise</small></dd>${dir2}
+    <dt>Gimbal</dt><dd>${P.gimbal}°</dd>
+  </dl>
+  <h3 style="margin-top:12px">Camera settings</h3><dl>
+    <dt>Exposure mode</dt><dd>Manual (M)</dd>
+    <dt>Shutter</dt><dd>1/${P.shutterDen} s <small>stops motion blur at ${P.mph} mph</small></dd>
+    <dt>Aperture</dt><dd>f/4 <small>sharpest across the frame</small></dd>
+    <dt>ISO</dt><dd>100–400 <small>lowest that isn't too dark</small></dd>
+    <dt>Exposure</dt><dd>Check the histogram: no clipped whites</dd>
+    <dt>White balance</dt><dd>Sunny or Cloudy <small>not Auto</small></dd>
+    <dt>Format</dt><dd>JPG <small>RAW slows the photo interval</small></dd>
+    <dt>Focus</dt><dd>Tap-focus on the ground at mission height</dd>
+  </dl>
+  <p class="note" style="margin-top:8px">If ISO 400 at f/4 is still too dark (overcast, late day), open up to f/2.8 before raising ISO. Keep the shutter. Fly within 2–3 hours of noon for short shadows.</p>`;
+  $('card').hidden = false;
+  $('warns').innerHTML = P.warns.map(([c, w]) => `<li class="${c}">${w}</li>`).join('');
+
+  const cm = Math.max(1, Math.ceil(gsd(P.altM) * 100 * 10) / 10);
+  $('tips').innerHTML = `
+    <p>Preset: ${P.S.g.preset}</p>
+    <p>Set <code>orthophoto-resolution</code> to <b>${cm}</b> cm/px to keep the detail you flew for.</p>
+    <p>Turn on <code>rolling-shutter</code> correction. The EVO II Pro's sensor reads out top to bottom while the drone moves.</p>
+    <p>Skip ground control points unless they were measured with survey-grade GPS.</p>
+    <p>Upload every photo from the mission in one task, including the extra edge passes.</p>`;
+
+  $('gen').disabled = P.bad;
+  $('prev').disabled = false;
+  ['s3'].forEach(s => $(s).classList.add('done'));
+}
+
+['goal', 'alt', 'margin', 'front', 'side', 'dir', 'vmax', 'interval', 'batt'].forEach(id => {
+  $(id).addEventListener('input', () => { save(); scheduleUpdate(); });
+  $(id).addEventListener('change', () => { save(); scheduleUpdate(); });
+});
+$('goal').addEventListener('change', () => { $('front').value = ''; $('side').value = ''; save(); scheduleUpdate(); });
+$('name').addEventListener('input', save);
+
+// ---------- KML
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' }[c]));
+const coords = r => r.map(([x, y]) => `${x.toFixed(7)},${y.toFixed(7)},0`).join(' ');
+const closed = r => r.concat([r[0]]);
+const kmlDoc = (name, body) => `<?xml version="1.0" encoding="UTF-8"?>
+<kml xmlns="http://www.opengis.net/kml/2.2">
+<Document>
+<name>${esc(name)}</name>
+${body}</Document>
+</kml>
+`;
+const polygonPm = (name, r, extra = '') => `<Placemark>
+<name>${esc(name)}</name>${extra}
+<Polygon>
+<altitudeMode>clampToGround</altitudeMode>
+<outerBoundaryIs><LinearRing><coordinates>${coords(closed(r))}</coordinates></LinearRing></outerBoundaryIs>
+</Polygon>
+</Placemark>
+`;
+function summary(P) {
+  return [
+    'Polygon mission',
+    `Altitude ${Math.round(P.S.altFt)} ft (${Math.round(P.altM)} m) above takeoff`,
+    `Speed ${P.mph} mph (${P.v.toFixed(1)} m/s)`,
+    `Frontlap ${P.frontSet}%, sidelap ${P.sideSet}%`,
+    `Line direction ${Math.round(P.theta)}°` + (P.passes[1] ? `, second flight ${Math.round(P.passes[1].theta)}°` : ''),
+    `Gimbal ${P.gimbal}°`,
+    `Camera: manual, 1/${P.shutterDen} s, f/4, ISO 100-400, fixed white balance, JPG`,
+    `About ${P.photos} photos, ${Math.ceil(P.minutes)} min, ${P.batteries} battery(s)`
+  ].join('\n');
+}
+function download(text, file) {
+  const url = URL.createObjectURL(new Blob([text], { type: 'application/vnd.google-earth.kml+xml' }));
+  const a = document.createElement('a');
+  a.href = url; a.download = file;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+const fileBase = () => ($('name').value.trim() || 'Survey area').replace(/[^A-Za-z0-9 _-]/g, '').trim().replace(/\s+/g, '_') || 'mission';
+
+$('gen').addEventListener('click', () => {
+  if (!lastPlan || !flown) return;
+  const name = $('name').value.trim() || 'Survey area';
+  download(kmlDoc(name, polygonPm(name, flown, `\n<description>${esc(summary(lastPlan))}</description>`)), fileBase() + '.kml');
+  $('s4').classList.add('done');
+  msg(`Saved ${fileBase()}.kml. Copy it to the controller, open it in Explorer and pick Polygon mission.`);
+});
+
+$('prev').addEventListener('click', () => {
+  if (!lastPlan || !flown) return;
+  const P = lastPlan, name = $('name').value.trim() || 'Survey area';
+  const style = (id, color, width, fill) => `<Style id="${id}"><LineStyle><color>${color}</color><width>${width}</width></LineStyle><PolyStyle><color>${fill}</color></PolyStyle></Style>\n`;
+  let body = style('flown', 'ff7e12d6', 3, '407e12d6') + style('drawn', 'ffffffff', 2, '00ffffff') + style('p1', 'ff00d4ff', 2, '00000000') + style('p2', 'ffffe500', 2, '00000000');
+  body += polygonPm('Flown area', flown, '\n<styleUrl>#flown</styleUrl>\n<description>' + esc(summary(P)) + '</description>');
+  body += polygonPm('Drawn area', ring, '\n<styleUrl>#drawn</styleUrl>');
+  P.passes.forEach((p, k) => {
+    const path = p.segsLL.flat();
+    body += `<Placemark>\n<name>Flight ${k + 1} lines (${Math.round(p.theta)}°)</name>\n<styleUrl>#p${k + 1}</styleUrl>\n<LineString><tessellate>1</tessellate><altitudeMode>clampToGround</altitudeMode><coordinates>${coords(path)}</coordinates></LineString>\n</Placemark>\n`;
+  });
+  if (takeoff) body += `<Placemark>\n<name>Takeoff</name>\n<Point><coordinates>${coords([takeoff])}</coordinates></Point>\n</Placemark>\n`;
+  download(kmlDoc(name + ' preview', body), fileBase() + '_preview.kml');
+  msg(`Saved ${fileBase()}_preview.kml. This one is for looking at, not for Explorer.`);
+});
+}
+</script>
+</body>
+</html>
